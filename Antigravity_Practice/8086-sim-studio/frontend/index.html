@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>8086 Live Hardware &amp; Interfacing Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- TOP TELEMETRY HEADER -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-chip">8086</div>
+      <div>
+        <h1>8086 Live Hardware &amp; Interfacing Studio</h1>
+        <p class="subtitle">Interactive CPU Step-Debugger &bull; 8255A PPI &bull; 8253 PIT &bull; 8259A PIC &bull; 74LS138 Decoder Lab</p>
+      </div>
+    </div>
+    <nav class="tab-bar" role="tablist">
+      <button class="tab-btn active" data-tab="sim" role="tab">1. Live 8086 + Breadboard</button>
+      <button class="tab-btn" data-tab="decoder" role="tab">2. Address &amp; CS# Lab</button>
+      <button class="tab-btn" data-tab="cmdbyte" role="tab">3. Command Byte &amp; Timing</button>
+      <button class="tab-btn" data-tab="labs" role="tab">4. Guided Labs (24)</button>
+      <button class="tab-btn" data-tab="progress" role="tab">5. Progress &amp; Weak Spots</button>
+    </nav>
+    <div class="top-status">
+      <span id="hdr-lab-badge" class="pill pill-green">Labs: 0/24</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- ============================================================
+         TAB 1: LIVE 8086 + HARDWARE SIMULATOR
+         ============================================================ -->
+    <section id="tab-sim" class="tab-panel active">
+      <div class="sim-grid">
+        <!-- LEFT COLUMN: EDITOR & CONTROLS -->
+        <div class="panel sim-editor-panel">
+          <div class="panel-header">
+            <h2>8086 Assembly Workbench</h2>
+            <select id="sim-preset-select" class="select-sm" title="Load demo program"></select>
+          </div>
+          <div class="toolbar">
+            <button id="btn-sim-step" class="btn btn-cyan" title="Execute 1 instruction (F10)">&#9654;| Step</button>
+            <button id="btn-sim-run" class="btn btn-green" title="Run program (Ctrl+Enter)">&#9654; Run</button>
+            <button id="btn-sim-reset" class="btn btn-ghost">&#8634; Reset</button>
+            <button id="btn-sim-buscfg-toggle" class="btn btn-ghost btn-sm">&#9881; Port Map</button>
+          </div>
+
+          <!-- Collapsible Custom Port Config -->
+          <div id="sim-buscfg-box" class="config-drawer hidden">
+            <div class="cfg-grid">
+              <label>8255 Base (hex)<input id="cfg-ppi-base" type="text" value="0300" /></label>
+              <label>Step<select id="cfg-ppi-step"><option value="2" selected>+2</option><option value="1">+1</option></select></label>
+              <label>8253 Base (hex)<input id="cfg-pit-base" type="text" value="0310" /></label>
+              <label>Step<select id="cfg-pit-step"><option value="2" selected>+2</option><option value="1">+1</option></select></label>
+              <label>8253 CLK (Hz)<input id="cfg-pit-clk" type="number" value="1000000" step="1000" /></label>
+              <label>8259 Base (hex)<input id="cfg-pic-base" type="text" value="0020" /></label>
+              <label>Step<select id="cfg-pic-step"><option value="2" selected>+2</option><option value="1">+1</option></select></label>
+              <button id="btn-sim-apply-cfg" class="btn btn-amber btn-sm">Apply Ports</button>
+            </div>
+          </div>
+
+          <div id="sim-error-banner" class="alert alert-red hidden"></div>
+
+          <div class="code-wrap">
+            <div id="sim-line-indicator" class="line-status">Next: Line 1 &bull; Ready</div>
+            <textarea id="sim-code" class="code-editor" spellcheck="false"></textarea>
+          </div>
+
+          <div class="subpanel">
+            <div class="subpanel-title">Recent I/O Bus Transactions</div>
+            <div id="sim-io-log" class="io-log"></div>
+          </div>
+        </div>
+
+        <!-- CENTER COLUMN: CPU REGISTERS, FLAGS & ADDRESS BUS -->
+        <div class="panel sim-cpu-panel">
+          <div class="panel-header">
+            <h2>8086 CPU &amp; Bus Analyzer</h2>
+            <span id="cpu-cycle-badge" class="pill pill-cyan">Cycles: 0</span>
+          </div>
+
+          <div class="subpanel">
+            <div class="subpanel-title">16-Bit &amp; 8-Bit Register Bank</div>
+            <div id="cpu-regs-grid" class="regs-grid"></div>
+          </div>
+
+          <div class="subpanel">
+            <div class="subpanel-title">Status &amp; Control Flags</div>
+            <div id="cpu-flags-row" class="flags-row"></div>
+          </div>
+
+          <div class="subpanel">
+            <div class="subpanel-title">Active Address Bus (A15..A0) &amp; Chip Select</div>
+            <div id="bus-cs-banner" class="cs-banner cs-idle">
+              <span class="cs-dot"></span>
+              <span id="bus-cs-text">BUS IDLE — Awaiting IN / OUT</span>
+            </div>
+            <div id="bus-addr-leds" class="addr-led-strip"></div>
+            <div id="bus-ctrl-pills" class="ctrl-pills"></div>
+          </div>
+
+          <div class="subpanel">
+            <div class="subpanel-title">Last Instruction &amp; Stack Top</div>
+            <div id="cpu-last-ins" class="mono-box">Idle</div>
+            <div id="cpu-stack-box" class="stack-row"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: INTERACTIVE VIRTUAL BREADBOARD -->
+        <div class="panel sim-board-panel">
+          <div class="panel-header">
+            <h2>Virtual Hardware Breadboard</h2>
+            <span class="pill pill-amber">LIVE I/O</span>
+          </div>
+
+          <!-- 8255A PPI MODULE -->
+          <div class="chip-card">
+            <div class="chip-header">
+              <div>
+                <span class="chip-tag tag-ppi">8255A PPI</span>
+                <span id="ppi-ports-label" class="mono-dim">0300h..0306h</span>
+              </div>
+              <span id="ppi-cw-badge" class="pill pill-slate">CW: 9Bh</span>
+            </div>
+            <div id="ppi-ports-ui" class="ppi-ports"></div>
+            <div id="ppi-bsr-note" class="chip-footnote">Click switch pills on any IN port to flip live logic inputs.</div>
+          </div>
+
+          <!-- 8253 PIT MODULE -->
+          <div class="chip-card">
+            <div class="chip-header">
+              <div>
+                <span class="chip-tag tag-pit">8253 PIT</span>
+                <span id="pit-ports-label" class="mono-dim">0310h..0316h</span>
+              </div>
+              <div class="mini-tabs" id="pit-counter-tabs">
+                <button class="mini-tab active" data-counter="0">C0</button>
+                <button class="mini-tab" data-counter="1">C1</button>
+                <button class="mini-tab" data-counter="2">C2</button>
+              </div>
+            </div>
+            <div id="pit-counter-meta" class="pit-meta"></div>
+            <div id="pit-waveform-host" class="waveform-host"></div>
+          </div>
+
+          <!-- 8259A PIC MODULE -->
+          <div class="chip-card">
+            <div class="chip-header">
+              <div>
+                <span class="chip-tag tag-pic">8259A PIC</span>
+                <span id="pic-ports-label" class="mono-dim">0020h, 0022h</span>
+              </div>
+              <span id="pic-state-badge" class="pill pill-slate">UNINITIALIZED</span>
+            </div>
+            <div id="pic-icw-track" class="icw-track"></div>
+            <div id="pic-regs-leds" class="pic-led-banks"></div>
+            <div class="pic-trigger-bar">
+              <div class="subpanel-title">Trigger Hardware Interrupt (IR0–IR7)</div>
+              <div id="pic-ir-buttons" class="ir-btn-grid"></div>
+              <div class="pic-actions-row">
+                <label class="inline-check">
+                  <input id="pic-auto-isr" type="checkbox" checked />
+                  Auto-run <code>MY_ISR</code> if defined
+                </label>
+                <button id="btn-pic-eoi" class="btn btn-sm btn-ghost">Send EOI (20h)</button>
+              </div>
+              <div id="pic-trigger-status" class="chip-footnote">Initialize 8259A then click an IR line to fire an interrupt.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         TAB 2: ADDRESS & CHIP-SELECT LAB
+         ============================================================ -->
+    <section id="tab-decoder" class="tab-panel">
+      <div class="submode-bar">
+        <button class="submode-btn active" data-decmode="explorer">Interactive Bus Explorer</button>
+        <button class="submode-btn" data-decmode="quiz">Address Decoding Quiz + Solver</button>
+      </div>
+
+      <!-- EXPLORER VIEW -->
+      <div id="dec-explorer-view" class="dec-layout">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Live 8086 Address Bus Switchboard</h2>
+            <select id="dec-preset-select" class="select-md"></select>
+          </div>
+
+          <div class="dec-bus-controls">
+            <div class="dec-switches-row" id="dec-addr-switches"></div>
+            <div class="dec-ctrl-signals">
+              <button id="btn-dec-bhe" class="sig-switch sig-high">BHE# = 1</button>
+              <button id="btn-dec-mio" class="sig-switch sig-low">M/IO# = 0 (I/O)</button>
+              <div class="hex-readout">BUS: <span id="dec-hex-readout">0300h</span></div>
+              <div id="dec-quick-ports" class="quick-port-btns"></div>
+            </div>
+          </div>
+
+          <div id="dec-svg-host" class="schematic-host"></div>
+
+          <div class="dec-eval-footer">
+            <div id="dec-cs-status" class="cs-banner cs-idle"></div>
+            <div id="dec-port-table" class="port-table-wrap"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUIZ VIEW -->
+      <div id="dec-quiz-view" class="dec-layout hidden">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Address &amp; Chip-Select Decoding Quiz</h2>
+            <div class="quiz-filters">
+              <select id="quiz-bus-mode" class="select-sm">
+                <option value="">Any Bus Mode</option>
+                <option value="8bit">Mode A: 8-Bit (+1)</option>
+                <option value="even">Mode B: Even Bank (+2)</option>
+                <option value="odd">Mode C: Odd Bank (+2)</option>
+              </select>
+              <select id="quiz-topology" class="select-sm">
+                <option value="">Any Decoder</option>
+                <option value="74ls138">74LS138</option>
+                <option value="nand">NAND Gate</option>
+                <option value="or">OR Gate</option>
+              </select>
+              <select id="quiz-chip" class="select-sm">
+                <option value="">Any Chip</option>
+                <option value="8255A">8255A PPI</option>
+                <option value="8253">8253 PIT</option>
+                <option value="8259A">8259A PIC</option>
+              </select>
+              <label class="inline-check"><input id="quiz-partial" type="checkbox" /> Foldback (X)</label>
+              <button id="btn-quiz-new" class="btn btn-cyan btn-sm">New Circuit</button>
+            </div>
+          </div>
+
+          <div id="quiz-title-bar" class="quiz-prompt-bar"></div>
+          <div id="quiz-svg-host" class="schematic-host"></div>
+
+          <div class="quiz-answer-zone">
+            <div class="subpanel-title">Step 1: Click each bit (A15..A0) to cycle <code>0 &rarr; 1 &rarr; X</code> for Chip Select</div>
+            <div id="quiz-bit-matrix" class="bit-matrix"></div>
+
+            <div class="subpanel-title" style="margin-top:14px;">Step 2: Enter Decoded Hex Port Addresses (set X = 0 for canonical base)</div>
+            <div id="quiz-port-inputs" class="port-inputs-row"></div>
+
+            <div class="toolbar" style="margin-top:14px;">
+              <button id="btn-quiz-grade" class="btn btn-green">Grade My Solution</button>
+              <button id="btn-quiz-walkthrough" class="btn btn-amber">Walk Me Through It</button>
+            </div>
+            <div id="quiz-feedback" class="quiz-feedback hidden"></div>
+            <div id="quiz-walkthrough-box" class="walkthrough-box hidden"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         TAB 3: COMMAND BYTE & TIMING STUDIO
+         ============================================================ -->
+    <section id="tab-cmdbyte" class="tab-panel">
+      <div class="submode-bar">
+        <button class="submode-btn active" data-cbmode="8255">8255A Switchboard</button>
+        <button class="submode-btn" data-cbmode="8253">8253 PIT + Waveform &amp; Math</button>
+        <button class="submode-btn" data-cbmode="8259">8259A ICW1–ICW4 Wizard</button>
+        <button class="submode-btn" data-cbmode="drill">Encode / Decode Speed Drills</button>
+      </div>
+
+      <!-- 8255 SWITCHBOARD -->
+      <div id="cb-8255-view" class="panel">
+        <div class="panel-header">
+          <h2>8255A PPI Control Word Workbench (Mode Set &amp; BSR)</h2>
+          <div class="hex-readout">WORD: <span id="cb8255-hex">80h</span> (<span id="cb8255-bin">10000000b</span>)</div>
+        </div>
+        <div class="quick-presets">
+          <button class="btn btn-sm btn-ghost" data-cb8255="128">80h All Out</button>
+          <button class="btn btn-sm btn-ghost" data-cb8255="144">90h PA In</button>
+          <button class="btn btn-sm btn-ghost" data-cb8255="146">92h PA/PB In</button>
+          <button class="btn btn-sm btn-ghost" data-cb8255="155">9Bh All In</button>
+          <button class="btn btn-sm btn-ghost" data-cb8255="11">0Bh BSR Set PC5</button>
+          <button class="btn btn-sm btn-ghost" data-cb8255="10">0Ah BSR Reset PC5</button>
+        </div>
+        <div id="cb8255-bits" class="bit-switchboard"></div>
+        <div id="cb8255-summary" class="summary-banner"></div>
+        <div id="cb8255-fields" class="field-cards"></div>
+      </div>
+
+      <!-- 8253 SWITCHBOARD + COUNT CALCULATOR -->
+      <div id="cb-8253-view" class="cb-two-col hidden">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>8253 PIT Control Word &amp; Live Oscilloscope</h2>
+            <div class="hex-readout">CW: <span id="cb8253-hex">36h</span></div>
+          </div>
+          <div class="quick-presets">
+            <button class="btn btn-sm btn-ghost" data-cb8253="54">36h C0 M3 SqWave</button>
+            <button class="btn btn-sm btn-ghost" data-cb8253="116">74h C1 M2 RateGen</button>
+            <button class="btn btn-sm btn-ghost" data-cb8253="182">B6h C2 M3 Bin</button>
+            <button class="btn btn-sm btn-ghost" data-cb8253="49">31h C0 M0 BCD</button>
+            <button class="btn btn-sm btn-ghost" data-cb8253="56">38h C0 M4 SW Strobe</button>
+          </div>
+          <div id="cb8253-bits" class="bit-switchboard"></div>
+          <div class="inline-inputs">
+            <label>CLK f_in (Hz)<input id="cb8253-clk" type="number" value="1000000" /></label>
+            <label>Reload (Hex or Dec)<input id="cb8253-reload" type="text" value="1000" /></label>
+            <button id="btn-cb8253-update" class="btn btn-cyan btn-sm">Update Waveform</button>
+          </div>
+          <div id="cb8253-summary" class="summary-banner"></div>
+          <div id="cb8253-waveform" class="waveform-host waveform-tall"></div>
+          <div id="cb8253-fields" class="field-cards"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>8253 Count &amp; Cascade Calculator</h2>
+            <span class="pill pill-cyan">N = f_in / f_out = delay &times; f_in</span>
+          </div>
+          <div class="calc-form">
+            <label>Input Clock f_in (Hz)<input id="calc-clk" type="number" value="1000000" /></label>
+            <label>Target Frequency f_out (Hz) — leave blank for delay<input id="calc-freq" type="number" value="1000" step="any" /></label>
+            <label>OR Target Delay / Period (ms)<input id="calc-delay" type="number" placeholder="e.g. 5.0" step="any" /></label>
+            <label class="inline-check"><input id="calc-bcd" type="checkbox" /> 4-Decade BCD Mode (max 10,000)</label>
+            <button id="btn-calc-8253" class="btn btn-green">Compute Reload Bytes</button>
+          </div>
+          <div id="calc-8253-result" class="calc-result"></div>
+        </div>
+      </div>
+
+      <!-- 8259 WIZARD -->
+      <div id="cb-8259-view" class="cb-two-col hidden">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>8259A PIC ICW1–ICW4 &amp; OCW1–OCW2 Wizard</h2>
+            <label class="inline-check"><input id="cb8259-master" type="checkbox" checked /> Master PIC</label>
+          </div>
+          <div id="cb8259-editors" class="icw-editors"></div>
+          <div id="cb8259-warnings" class="alert alert-amber hidden"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Live Initialization Checklist &amp; 8086 IVT Table</h2>
+          </div>
+          <div id="cb8259-checklist" class="checklist-stack"></div>
+          <div class="subpanel-title" style="margin-top:16px;">8086 Interrupt Vector Table (Segment 0000h)</div>
+          <div id="cb8259-ivt" class="port-table-wrap"></div>
+        </div>
+      </div>
+
+      <!-- ENCODE / DECODE SPEED DRILLS -->
+      <div id="cb-drill-view" class="panel hidden">
+        <div class="panel-header">
+          <h2>Command Byte Encode / Decode Speed Drills</h2>
+          <div class="quiz-filters">
+            <select id="drill-chip" class="select-sm">
+              <option value="">All Chips</option>
+              <option value="8255">8255A PPI</option>
+              <option value="8253">8253 PIT</option>
+              <option value="8259">8259A PIC</option>
+            </select>
+            <select id="drill-dir" class="select-sm">
+              <option value="">Encode &amp; Decode</option>
+              <option value="encode">Encode Only</option>
+              <option value="decode">Decode Only</option>
+            </select>
+            <span id="drill-streak-pill" class="pill pill-green">Streak: 0</span>
+            <button id="btn-drill-new" class="btn btn-cyan btn-sm">Next Drill</button>
+          </div>
+        </div>
+        <div id="drill-prompt-box" class="quiz-prompt-bar"></div>
+        <div id="drill-answer-area" class="drill-answer-area"></div>
+        <div id="drill-result-box" class="quiz-feedback hidden"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         TAB 4: GUIDED CODING LABS (24 LABS)
+         ============================================================ -->
+    <section id="tab-labs" class="tab-panel">
+      <div class="labs-layout">
+        <aside class="panel labs-sidebar">
+          <div class="panel-header">
+            <h2>24 Interfacing Labs</h2>
+            <span id="labs-count-pill" class="pill pill-green">0/24</span>
+          </div>
+          <div id="labs-list" class="labs-list"></div>
+        </aside>
+
+        <div class="panel labs-workspace">
+          <div class="panel-header">
+            <div>
+              <span id="lab-unit-tag" class="pill pill-cyan">Unit 1</span>
+              <span id="lab-diff-tag" class="pill pill-slate">Beginner</span>
+              <h2 id="lab-title" style="margin-top:6px;">Select a Lab</h2>
+            </div>
+            <div class="toolbar">
+              <button id="btn-lab-verify" class="btn btn-green">&#10004; Run &amp; Verify on Virtual Chips</button>
+              <button id="btn-lab-to-sim" class="btn btn-cyan btn-sm">Open in Live Sim</button>
+              <button id="btn-lab-export" class="btn btn-amber btn-sm">&#8681; Export .asm</button>
+            </div>
+          </div>
+
+          <div class="lab-brief-cards">
+            <div class="brief-card">
+              <div class="subpanel-title">Lab Objective</div>
+              <p id="lab-objective"></p>
+            </div>
+            <div class="brief-card">
+              <div class="subpanel-title">Hardware Port Configuration</div>
+              <p id="lab-hw-brief" class="mono-dim"></p>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <button id="btn-lab-save" class="btn btn-ghost btn-sm">Save Code</button>
+            <button id="btn-lab-hint" class="btn btn-ghost btn-sm">Show Hint</button>
+            <button id="btn-lab-solution" class="btn btn-ghost btn-sm">Load Reference Solution</button>
+            <button id="btn-lab-reset" class="btn btn-ghost btn-sm">Reset Starter</button>
+          </div>
+
+          <div id="lab-hint-box" class="alert alert-amber hidden"></div>
+          <div id="lab-export-box" class="alert alert-green hidden"></div>
+
+          <textarea id="lab-code-editor" class="code-editor code-editor-lg" spellcheck="false"></textarea>
+
+          <div id="lab-verify-results" class="verify-box hidden"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         TAB 5: PROGRESS & WEAK SPOTS
+         ============================================================ -->
+    <section id="tab-progress" class="tab-panel">
+      <div class="progress-kpis" id="prog-kpis"></div>
+
+      <div class="cb-two-col">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Topic Mastery Breakdown</h2>
+            <div class="toolbar">
+              <button id="btn-prog-targeted" class="btn btn-amber btn-sm">&#9889; 1-Click Targeted Review</button>
+              <button id="btn-prog-refresh" class="btn btn-ghost btn-sm">&#8635; Refresh</button>
+            </div>
+          </div>
+          <div id="prog-topics-list" class="mastery-list"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Weak-Bit Analytics &amp; Recent Mistakes</h2>
+            <button id="btn-prog-reset" class="btn btn-ghost btn-sm">Reset Stats</button>
+          </div>
+          <div class="subpanel-title">Most Frequently Missed Bits</div>
+          <div id="prog-weak-bits" class="weak-bits-wrap"></div>
+          <div class="subpanel-title" style="margin-top:16px;">Recent Mistake Log</div>
+          <div id="prog-mistakes" class="mistakes-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/svg_diagrams.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
